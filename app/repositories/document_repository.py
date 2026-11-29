@@ -1,6 +1,7 @@
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.enums import DocumentStatus
 from app.db.models import Document
 
 
@@ -39,3 +40,28 @@ class DocumentRepository:
     async def delete(self, document: Document) -> None:
         await self.session.delete(document)
         await self.session.flush()
+
+    async def get_document_summary(self) -> dict[str, int]:
+        result = await self.session.execute(
+            select(
+                func.count(Document.id).label("total"),
+                func.count()
+                .filter(Document.status == DocumentStatus.COMPLETED)
+                .label("completed"),
+                func.count()
+                .filter(Document.status == DocumentStatus.PROCESSING)
+                .label("processing"),
+                func.count()
+                .filter(Document.status == DocumentStatus.FAILED)
+                .label("failed"),
+            )
+        )
+
+        row = result.one()
+
+        return {
+            "total": row.total,
+            "completed": row.completed,
+            "processing": row.processing,
+            "failed": row.failed,
+        }

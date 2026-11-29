@@ -8,15 +8,26 @@ It uses local embeddings for document vectorization, ChromaDB for vector storage
 
 ## Features
 
+### Document Processing
 - **PDF Upload:** Upload PDF documents with file validation and configurable size limits.
 - **Text Extraction:** Extract text and page information from PDFs using PyMuPDF.
 - **Document Chunking:** Split extracted text into smaller chunks for efficient retrieval.
 - **Local Embeddings:** Generate vector embeddings using Sentence Transformers.
 - **Vector Storage:** Store and retrieve document embeddings using ChromaDB.
+
+### Retrieval and Question Answering
 - **Semantic Search:** Find relevant document content based on natural-language queries.
 - **AI-powered Q&A:** Generate context-aware answers using Gemini.
 - **Source Citations:** Return source information associated with retrieved document chunks.
-- **Document Management:** List, retrieve, process, and delete uploaded documents.
+
+### Web Interface
+- **Dashboard:** View document-related application information.
+- **Document Management:** Upload, list, process, and delete PDF documents.
+- **Interactive Updates:** Use HTMX to update document lists and processing statuses without full page reloads.
+- **Delete Confirmation:** Confirm document deletion before removing associated data.
+
+### Backend and Quality
+- **REST API:** Access document management, semantic search, and question-answering functionality through FastAPI.
 - **Health Monitoring:** Check the health of the database, vector database, embedding provider, and LLM configuration.
 - **Automated Testing:** Unit and API tests using pytest and HTTPX.
 
@@ -36,6 +47,9 @@ It uses local embeddings for document vectorization, ChromaDB for vector storage
 | Embeddings | Sentence Transformers |
 | Embedding Model | all-MiniLM-L6-v2 |
 | LLM Provider | Google Gemini |
+| Frontend Templates | Jinja2 |
+| Frontend Interactions | HTMX |
+| Styling | Tailwind CSS |
 | Testing | pytest, pytest-asyncio, HTTPX |
 | Code Quality | Ruff |
 
@@ -45,13 +59,16 @@ Indexora follows a layered architecture:
 
 **Router → Service → Repository**
 
-- **API Layer:** Handles HTTP requests, request validation, and responses.
+The application also uses provider abstractions, dependency injection, and a shared service layer for its REST API and web interface.
+
+- **API Layer:** Handles REST API requests, validation, and responses.
+- **Web Layer:** Handles browser-based requests and renders server-side HTML templates.
 - **Service Layer:** Contains document processing, semantic search, and question-answering business logic.
 - **Repository Layer:** Handles relational database and vector database operations.
 - **Provider Layer:** Abstracts embedding and LLM integrations.
 - **Storage Layer:** Manages uploaded PDF files.
 
-The application uses dependency injection to manage component dependencies and shares business logic through service classes.
+The web interface and REST API reuse the same service functions, avoiding duplicated business logic.
 
 ### Document Processing Workflow
 
@@ -131,19 +148,27 @@ The application will be available at:
 http://127.0.0.1:8000
 ```
 
-### 5. Explore the API
+### 5. Access the application
 
-FastAPI provides interactive API documentation through Swagger UI:
+**Web Interface**
+
+```text
+http://127.0.0.1:8000
+```
+
+**Swagger UI**
 
 ```text
 http://127.0.0.1:8000/docs
 ```
 
-Alternative ReDoc documentation:
+**ReDoc**
 
 ```text
 http://127.0.0.1:8000/redoc
 ```
+
+The web interface provides browser-based document management, while Swagger UI provides interactive access to the REST API.
 
 **Note:** On the first startup, Sentence Transformers may download the embedding model if it is not already available locally.
 
@@ -177,10 +202,12 @@ curl -X POST "http://127.0.0.1:8000/api/v1/documents/{document_id}/process"
 
 ### Example: Semantic Search
 
+Request payload:
+
 ```json
 {
-  "question": "What are the main topics discussed in this document?",
-  "n_results": 5
+    "question": "What are the main topics discussed in this document?",
+    "n_results": 5
 }
 ```
 
@@ -230,20 +257,19 @@ The current implementation focuses on a single-user MVP.
 - No authentication or multi-user support.
 - No persistent chat history.
 - Gemini is the currently implemented LLM provider.
-- The application currently exposes a REST API; the web frontend is planned.
+- SQLite is used for relational metadata storage.
+- The web interface currently focuses on core document management functionality.
 
 ## Future Improvements
 
-- Web interface using Jinja2, HTMX, and Tailwind CSS.
 - PostgreSQL support for production deployments.
 - Background document processing using a task queue.
-- OCR support for scanned documents.
+- OCR support for scanned PDFs.
 - Authentication and multi-user support.
 - Conversation history and follow-up questions.
 - Additional LLM providers.
 - Improved retrieval strategies and reranking.
 - User-defined document metadata and metadata-based filtering for targeted retrieval.
-
 
 ## License
 

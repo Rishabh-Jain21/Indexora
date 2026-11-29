@@ -1,0 +1,131 @@
+{% extends "base.html" %}
+
+{% block title %}Dashboard | Indexora{% endblock %}
+
+{% block content %}
+
+<div class="mb-8">
+    <h2 class="text-3xl font-bold text-slate-900">
+        Dashboard
+    </h2>
+    <p class="mt-2 text-slate-500">
+        Welcome to Indexora. Manage your documents and ask questions.
+    </p>
+</div>
+
+<!-- Summary cards -->
+<div class="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-4">
+
+    <div class="rounded-xl bg-white p-6 shadow-sm border border-slate-200">
+        <p class="text-sm text-slate-500">Total Documents</p>
+        <p class="mt-2 text-3xl font-bold">{{ summary.total }}</p>
+    </div>
+
+    <div class="rounded-xl bg-white p-6 shadow-sm border border-slate-200">
+        <p class="text-sm text-slate-500">Processed</p>
+        <p class="mt-2 text-3xl font-bold text-green-600">
+            {{ summary.completed }}
+        </p>
+    </div>
+
+    <div class="rounded-xl bg-white p-6 shadow-sm border border-slate-200">
+        <p class="text-sm text-slate-500">Processing</p>
+        <p class="mt-2 text-3xl font-bold text-blue-600">
+            {{ summary.processing }}
+        </p>
+    </div>
+
+    <div class="rounded-xl bg-white p-6 shadow-sm border border-slate-200">
+        <p class="text-sm text-slate-500">Failed</p>
+        <p class="mt-2 text-3xl font-bold text-red-600">
+            {{ summary.failed }}
+        </p>
+    </div>
+
+</div>
+
+<!-- Recent documents -->
+
+<!-- Recent documents -->
+<div class="mt-10 rounded-xl border border-slate-200 bg-white p-6 shadow-sm">
+
+    <div class="mb-6 flex items-center justify-between">
+        <h3 class="text-lg font-semibold">Recent Documents</h3>
+
+        <a href="/documents" class="text-sm font-medium text-blue-600 hover:text-blue-700">
+            View all
+        </a>
+    </div>
+
+    {% if recent_documents %}
+
+    <div class="overflow-x-auto">
+        <table class="w-full text-left text-sm">
+
+            <thead class="border-b border-slate-200 text-slate-500">
+                <tr>
+                    <th class="px-4 py-3 font-medium">Filename</th>
+                    <th class="px-4 py-3 font-medium">Uploaded</th>
+                    <th class="px-4 py-3 font-medium">Size</th>
+                    <th class="px-4 py-3 font-medium">Status</th>
+                </tr>
+            </thead>
+
+            <tbody class="divide-y divide-slate-100">
+
+                {% for document in recent_documents %}
+                <tr>
+                    <td class="px-4 py-4 font-medium text-slate-800">
+                        {{ document.filename }}
+                    </td>
+
+                    <td class="px-4 py-4 text-slate-500">
+                        {{ document.created_at.strftime("%d %b %Y") }}
+                    </td>
+
+                    <td class="px-4 py-4 text-slate-500">
+                        {{ "%.2f"|format(document.file_size / 1048576) }} MB
+                    </td>
+
+                    <td class="px-4 py-4">
+                        {% if document.status.value == "completed" %}
+                        <span class="rounded-full bg-green-100 px-3 py-1 text-xs font-medium text-green-700">
+                            Completed
+                        </span>
+
+                        {% elif document.status.value == "processing" %}
+                        <span class="rounded-full bg-blue-100 px-3 py-1 text-xs font-medium text-blue-700">
+                            Processing
+                        </span>
+
+                        {% elif document.status.value == "failed" %}
+                        <span class="rounded-full bg-red-100 px-3 py-1 text-xs font-medium text-red-700">
+                            Failed
+                        </span>
+
+                        {% else %}
+                        <span class="rounded-full bg-slate-100 px-3 py-1 text-xs font-medium text-slate-600">
+                            Pending
+                        </span>
+                        {% endif %}
+                    </td>
+                </tr>
+                {% endfor %}
+
+            </tbody>
+
+        </table>
+    </div>
+
+    {% else %}
+
+    <p class="py-8 text-center text-slate-400">
+        No documents uploaded yet.
+    </p>
+
+    {% endif %}
+
+</div>
+
+
+{% endblock %}

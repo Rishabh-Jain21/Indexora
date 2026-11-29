@@ -2,8 +2,9 @@ import asyncio
 import logging
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI, Request
+from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import JSONResponse
+from fastapi.staticfiles import StaticFiles
 
 from app.api.routes.documents import router as documents_router
 from app.core.config import settings
@@ -13,6 +14,8 @@ from app.db.database import check_database_health, create_tables, engine
 from app.db.vector_database import VectorDatabase
 from app.services.gemini_provider import GeminiProvider
 from app.services.local_embedding_provider import LocalEmbeddingProvider
+from app.web.routes.pages import router as web_router
+from app.web.templating import static_dir, templates
 
 logger = logging.getLogger(__name__)
 
@@ -51,6 +54,28 @@ app = FastAPI(
     lifespan=lifespan,
 )
 
+app.mount(
+    "/static",
+    StaticFiles(directory=str(static_dir)),
+    name="static",
+)
+
+
+@app.exception_handler(404)
+async def not_found_handler(request: Request, exc: HTTPException):
+    if request.url.path.startswith("/api/"):
+        return JSONResponse(
+            status_code=404,
+            content={"detail": "Not Found"},
+        )
+
+    return templates.TemplateResponse(
+        request=request,
+        name="404.html",
+        context={},
+        status_code=404,
+    )
+
 
 @app.exception_handler(AppException)
 async def app_exception_handler(
@@ -67,17 +92,28 @@ async def app_exception_handler(
 async def unexpected_exception_handler(
     request: Request,
     exc: Exception,
-) -> JSONResponse:
+):
     logger.exception(
         "Unhandled exception while processing %s %s",
         request.method,
         request.url.path,
     )
 
-    return JSONResponse(
+    if request.url.path.startswith("/api/"):
+        return JSONResponse(
+            status_code=500,
+            content={"detail": "An unexpected error occurred."},
+        )
+
+    return templates.TemplateResponse(
+        request=request,
+        name="500.html",
+        context={"disable_nav_highlight": True},
         status_code=500,
-        content={"detail": "An unexpected error occurred."},
     )
+
+
+app.include_router(web_router)
 
 
 app.include_router(

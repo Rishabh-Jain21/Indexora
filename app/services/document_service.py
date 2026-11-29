@@ -294,3 +294,6 @@ class DocumentService:
             "answer": answer,
             "sources": sources,
         }
+
+    async def get_document_summary(self) -> dict[str, int]:
+        return await self.repository.get_document_summary()
