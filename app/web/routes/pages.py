@@ -166,3 +166,11 @@ async def delete_document(
             "error": error,
         },
     )
+
+
+@router.get("/ask", response_class=HTMLResponse)
+async def qa_page(request: Request):
+    return templates.TemplateResponse(
+        request=request,
+        name="qa.html",
+    )

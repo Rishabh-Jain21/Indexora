@@ -6,12 +6,17 @@ from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 
+from app.api.routes.conversation_messages import (
+    router as conversation_messages_router,
+)
+from app.api.routes.conversations import router as conversations_router
 from app.api.routes.documents import router as documents_router
 from app.core.config import settings
 from app.core.exceptions import AppException
 from app.core.logging_config import setup_logging
 from app.db.database import check_database_health, create_tables, engine
 from app.db.vector_database import VectorDatabase
+from app.services.conversation_manager import ConversationManager
 from app.services.gemini_provider import GeminiProvider
 from app.services.local_embedding_provider import LocalEmbeddingProvider
 from app.web.routes.pages import router as web_router
@@ -28,7 +33,6 @@ async def lifespan(app: FastAPI):
 
     # Application startup
     await create_tables()
-
     app.state.embedding_provider = await asyncio.to_thread(LocalEmbeddingProvider)
     app.state.vector_database = await asyncio.to_thread(VectorDatabase)
 
@@ -39,7 +43,7 @@ async def lifespan(app: FastAPI):
             api_key=settings.gemini_api_key.get_secret_value(),
             model_name=settings.gemini_model,
         )
-
+    app.state.conversation_manager = ConversationManager()
     yield
 
     # Application shutdown
@@ -66,7 +70,7 @@ async def not_found_handler(request: Request, exc: HTTPException):
     if request.url.path.startswith("/api/"):
         return JSONResponse(
             status_code=404,
-            content={"detail": "Not Found"},
+            content={"detail": exc.detail},
         )
 
     return templates.TemplateResponse(
@@ -118,6 +122,16 @@ app.include_router(web_router)
 
 app.include_router(
     documents_router,
+    prefix="/api/v1",
+)
+
+app.include_router(
+    conversations_router,
+    prefix="/api/v1",
+)
+
+app.include_router(
+    conversation_messages_router,
     prefix="/api/v1",
 )
 

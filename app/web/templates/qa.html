@@ -1,0 +1,734 @@
+{% extends "base.html" %}
+
+{% block title %}Ask Indexora{% endblock %}
+
+{% block content %}
+
+<div class="flex h-[calc(100vh-4rem)] gap-6">
+
+    <!-- Conversation Sidebar -->
+    <section class="w-72 shrink-0 rounded-xl border border-slate-200 bg-white p-4 flex flex-col">
+
+        <button id="new-chat-button" type="button"
+            class="w-full rounded-lg bg-blue-600 px-4 py-3 text-white font-medium hover:bg-blue-700">
+            + New Chat
+        </button>
+
+        <h3 class="mt-6 mb-3 text-sm font-semibold text-slate-500 uppercase">
+            Recent Conversations
+        </h3>
+
+        <div id="conversation-list" class="flex-1 overflow-y-auto space-y-2">
+            <p class="text-sm text-slate-400">Loading conversations...</p>
+        </div>
+
+    </section>
+
+    <!-- Chat Area -->
+    <section class="flex flex-1 flex-col overflow-hidden rounded-xl border border-slate-200 bg-white">
+
+        <div class="border-b border-slate-200 px-6 py-4">
+            <h2 class="text-xl font-semibold">Ask Indexora</h2>
+            <p class="mt-1 text-sm text-slate-500">
+                Get answers from your uploaded documents.
+            </p>
+        </div>
+
+        <!-- Messages -->
+        <div id="chat-messages" class="flex-1 overflow-y-auto space-y-6 p-6">
+
+            <div class="welcome-message flex h-full flex-col items-center justify-center text-center">
+                <div class="mb-4 rounded-full bg-blue-50 p-5 text-3xl">
+                    ✨
+                </div>
+
+                <h3 class="text-xl font-semibold">
+                    What would you like to know?
+                </h3>
+
+                <p class="mt-2 max-w-md text-sm text-slate-500">
+                    Ask anything about your uploaded PDFs.
+                    Indexora will find relevant information and generate answers.
+                </p>
+            </div>
+
+        </div>
+
+        <!-- Question Input -->
+        <div class="border-t border-slate-200 p-4">
+
+            <form id="chat-form" class="flex items-end gap-3">
+
+                <textarea id="question-input" rows="1" placeholder="Ask a question about your documents..."
+                    class="flex-1 resize-none rounded-xl border border-slate-300 px-4 py-3 text-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100"></textarea>
+
+                <button id="send-button" type="submit"
+                    class="rounded-xl bg-blue-600 px-6 py-3 font-medium text-white hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-50">
+                    Send
+                </button>
+
+            </form>
+
+            <p class="mt-2 text-center text-xs text-slate-400">
+                Answers are generated using your uploaded documents.
+            </p>
+
+        </div>
+
+    </section>
+
+</div>
+
+<script>
+    const API_BASE = "/api/v1";
+    const STORAGE_KEY = "indexora_active_conversation_id";
+
+    const conversationList = document.getElementById("conversation-list");
+    const chatForm = document.getElementById("chat-form");
+    const questionInput = document.getElementById("question-input");
+    const chatMessages = document.getElementById("chat-messages");
+    const sendButton = document.getElementById("send-button");
+    const newChatButton = document.getElementById("new-chat-button");
+
+    let currentConversationId = null;
+
+
+    // Save the active conversation ID in browser storage.
+    function saveActiveConversation(conversationId) {
+        if (conversationId) {
+            localStorage.setItem(STORAGE_KEY, conversationId);
+        } else {
+            localStorage.removeItem(STORAGE_KEY);
+        }
+    }
+
+
+    // Display welcome screen.
+    function showWelcomeMessage() {
+        chatMessages.innerHTML = `
+            <div class="welcome-message flex h-full flex-col items-center justify-center text-center">
+                <div class="mb-4 rounded-full bg-blue-50 p-5 text-3xl">
+                    ✨
+                </div>
+
+                <h3 class="text-xl font-semibold">
+                    What would you like to know?
+                </h3>
+
+                <p class="mt-2 max-w-md text-sm text-slate-500">
+                    Ask anything about your uploaded PDFs.
+                    Indexora will find relevant information and generate answers.
+                </p>
+            </div>
+        `;
+    }
+
+
+    // Remove a message and its wrapper from the chat.
+    function removeMessage(bubble) {
+        if (!bubble) {
+            return;
+        }
+
+        const wrapper = bubble.parentElement?.parentElement;
+
+        if (wrapper) {
+            wrapper.remove();
+        }
+    }
+
+
+    // Display source references below an assistant message.
+    function renderSources(messageBubble, sources) {
+        if (!sources || sources.length === 0) {
+            return;
+        }
+
+        const wrapper = messageBubble.parentElement;
+
+        const existingSources = wrapper.querySelector(".message-sources");
+
+        if (existingSources) {
+            existingSources.remove();
+        }
+
+        const sourcesContainer = document.createElement("div");
+        sourcesContainer.className = "message-sources mt-3 text-sm";
+
+        const heading = document.createElement("p");
+        heading.className = "mb-2 font-semibold text-slate-600";
+        heading.textContent = "Sources";
+
+        sourcesContainer.appendChild(heading);
+
+        const sourceList = document.createElement("div");
+        sourceList.className = "flex flex-wrap gap-2";
+
+        sources.forEach(source => {
+            const sourceItem = document.createElement("span");
+
+            sourceItem.className =
+                "inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs text-slate-600";
+
+            const filename = source.filename || "Unknown document";
+            const pageNumber = source.page_number;
+
+            sourceItem.textContent = pageNumber !== undefined && pageNumber !== null
+                ? `${filename} · Page ${pageNumber}`
+                : filename;
+
+            sourceList.appendChild(sourceItem);
+        });
+
+        sourcesContainer.appendChild(sourceList);
+        wrapper.appendChild(sourcesContainer);
+
+        chatMessages.scrollTop = chatMessages.scrollHeight;
+    }
+
+
+    // Create a message bubble.
+    function addMessage(role, content = "", sources = []) {
+        const wrapper = document.createElement("div");
+
+        wrapper.className = role === "user"
+            ? "flex justify-end"
+            : "flex justify-start";
+
+        const messageContent = document.createElement("div");
+        messageContent.className = "max-w-3xl";
+
+        const bubble = document.createElement("div");
+
+        bubble.className = role === "user"
+            ? "rounded-2xl bg-blue-600 px-5 py-3 text-white whitespace-pre-wrap break-words"
+            : "rounded-2xl bg-slate-100 px-5 py-3 text-slate-800 whitespace-pre-wrap break-words";
+
+        bubble.textContent = content;
+
+        messageContent.appendChild(bubble);
+        wrapper.appendChild(messageContent);
+        chatMessages.appendChild(wrapper);
+
+        if (role === "assistant") {
+            renderSources(bubble, sources);
+        }
+
+        chatMessages.scrollTop = chatMessages.scrollHeight;
+
+        return bubble;
+    }
+
+
+    // Display an error.
+    function showError(message) {
+        const wrapper = document.createElement("div");
+        wrapper.className = "flex justify-start";
+
+        const bubble = document.createElement("div");
+
+        bubble.className =
+            "max-w-3xl rounded-2xl bg-red-50 border border-red-200 px-5 py-3 text-sm text-red-700";
+
+        bubble.textContent = message;
+
+        wrapper.appendChild(bubble);
+        chatMessages.appendChild(wrapper);
+
+        chatMessages.scrollTop = chatMessages.scrollHeight;
+    }
+
+
+    // Load conversations into the sidebar.
+    async function loadConversations() {
+        try {
+            const response = await fetch(`${API_BASE}/conversations`);
+
+            if (!response.ok) {
+                throw new Error("Failed to load conversations.");
+            }
+
+            const conversations = await response.json();
+
+            conversationList.innerHTML = "";
+
+            if (conversations.length === 0) {
+                conversationList.innerHTML = `
+                    <p class="text-sm text-slate-400">
+                        No conversations yet.
+                    </p>
+                `;
+                return;
+            }
+
+            conversations.forEach(conversation => {
+                const isActive =
+                    conversation.id === currentConversationId;
+
+                const conversationRow = document.createElement("div");
+                conversationRow.className = "flex items-center gap-1";
+
+                const openButton = document.createElement("button");
+                openButton.type = "button";
+                openButton.textContent = conversation.title;
+                openButton.title = conversation.title;
+
+                openButton.disabled = sendButton.disabled;
+
+                openButton.className = `
+                    min-w-0 flex-1 truncate rounded-lg px-3 py-3 text-left text-sm
+                    ${isActive
+                        ? "bg-blue-50 text-blue-700 font-medium"
+                        : "text-slate-700 hover:bg-slate-100"}
+                    disabled:cursor-not-allowed disabled:opacity-50
+                `;
+
+                openButton.addEventListener("click", () => {
+                    loadConversation(conversation.id);
+                });
+
+                const deleteButton = document.createElement("button");
+                deleteButton.type = "button";
+                deleteButton.textContent = "🗑";
+                deleteButton.title = "Delete conversation";
+
+                deleteButton.setAttribute(
+                    "aria-label",
+                    `Delete conversation: ${conversation.title}`
+                );
+
+                deleteButton.disabled = sendButton.disabled;
+
+                deleteButton.className = `
+                    shrink-0 rounded-lg px-3 py-3 text-sm
+                    text-slate-400 hover:bg-red-50 hover:text-red-600
+                    focus:outline-none focus:ring-2 focus:ring-red-200
+                    disabled:cursor-not-allowed disabled:opacity-50
+                `;
+
+                deleteButton.addEventListener("click", () => {
+                    deleteConversation(conversation.id, conversation.title);
+                });
+
+                conversationRow.appendChild(openButton);
+                conversationRow.appendChild(deleteButton);
+                conversationList.appendChild(conversationRow);
+            });
+
+        } catch (error) {
+            console.error("Conversation loading error:", error);
+
+            conversationList.innerHTML = `
+                <p class="text-sm text-red-500">
+                    Unable to load conversations.
+                </p>
+            `;
+        }
+    }
+
+
+    // Delete a conversation.
+    async function deleteConversation(conversationId, conversationTitle) {
+        if (sendButton.disabled) {
+            return;
+        }
+
+        const confirmed = window.confirm(
+            `Are you sure you want to delete "${conversationTitle}"? This cannot be undone.`
+        );
+
+        if (!confirmed) {
+            return;
+        }
+
+        try {
+            const response = await fetch(
+                `${API_BASE}/conversations/${conversationId}`,
+                {
+                    method: "DELETE",
+                }
+            );
+
+            if (response.status === 409) {
+                await loadConversations();
+
+                window.alert(
+                    "This conversation is currently processing. Please try again later."
+                );
+
+                return;
+            }
+
+            if (!response.ok) {
+                let errorMessage = "Failed to delete conversation.";
+
+                try {
+                    const error = await response.json();
+                    errorMessage = error.detail || errorMessage;
+                } catch {
+                    // Use the default error message.
+                }
+
+                throw new Error(errorMessage);
+            }
+
+            if (conversationId === currentConversationId) {
+                currentConversationId = null;
+                saveActiveConversation(null);
+
+                questionInput.value = "";
+
+                showWelcomeMessage();
+            }
+
+            await loadConversations();
+
+        } catch (error) {
+            console.error("Conversation deletion error:", error);
+            window.alert(error.message || "Unable to delete conversation.");
+        }
+    }
+
+
+    // Load an existing conversation and its messages.
+    async function loadConversation(conversationId) {
+        if (sendButton.disabled) {
+            return false;
+        }
+
+        try {
+            const response = await fetch(
+                `${API_BASE}/conversations/${conversationId}`
+            );
+
+            if (!response.ok) {
+                throw new Error("Unable to load this conversation.");
+            }
+
+            const conversation = await response.json();
+
+            currentConversationId = conversation.id;
+
+            saveActiveConversation(currentConversationId);
+
+            chatMessages.innerHTML = "";
+
+            if (!conversation.messages || conversation.messages.length === 0) {
+                showWelcomeMessage();
+            } else {
+                conversation.messages.forEach(message => {
+                    addMessage(
+                        message.role,
+                        message.content,
+                        message.sources || []
+                    );
+                });
+            }
+
+            await loadConversations();
+
+            return true;
+
+        } catch (error) {
+            console.error("Conversation retrieval error:", error);
+            showError(error.message);
+            return false;
+        }
+    }
+
+
+    // Read and process the SSE stream.
+    async function readStream(response, assistantBubble) {
+        let pendingSources = [];
+        let streamError = null;
+
+        if (!response.body) {
+            throw new Error("Streaming response is not available.");
+        }
+
+        const reader = response.body.getReader();
+        const decoder = new TextDecoder();
+
+        let buffer = "";
+
+        function processEvent(event) {
+            const dataLine = event
+                .split(/\r?\n/)
+                .find(line => line.startsWith("data:"));
+
+            if (!dataLine) {
+                return;
+            }
+
+            const json = dataLine.slice(5).trim();
+
+            if (!json) {
+                return;
+            }
+
+            const data = JSON.parse(json);
+
+            if (data.type === "sources") {
+                pendingSources = data.sources || [];
+            }
+
+            if (data.type === "token" && !streamError) {
+                assistantBubble.textContent += data.content;
+                chatMessages.scrollTop = chatMessages.scrollHeight;
+            }
+
+            if (data.type === "error") {
+                streamError = data.message ||
+                    "An error occurred while generating the answer.";
+            }
+        }
+
+        try {
+            while (true) {
+                const { value, done } = await reader.read();
+
+                if (done) {
+                    break;
+                }
+
+                buffer += decoder.decode(value, { stream: true });
+
+                const events = buffer.split(/\r?\n\r?\n/);
+                buffer = events.pop();
+
+                for (const event of events) {
+                    processEvent(event);
+                }
+            }
+
+            buffer += decoder.decode();
+
+            if (buffer.trim()) {
+                processEvent(buffer);
+            }
+
+        } finally {
+            reader.releaseLock();
+        }
+
+        // Wait until the stream finishes before reporting its error.
+        // This allows the backend generator to execute its finally block.
+        if (streamError) {
+            throw new Error(streamError);
+        }
+
+        if (pendingSources.length > 0) {
+            renderSources(assistantBubble, pendingSources);
+        }
+    }
+
+
+    // Handle question submission.
+    chatForm.addEventListener("submit", async (event) => {
+        event.preventDefault();
+
+        const question = questionInput.value.trim();
+
+        if (!question || sendButton.disabled) {
+            return;
+        }
+
+        const isNewConversation = !currentConversationId;
+
+        if (chatMessages.querySelector(".welcome-message")) {
+            chatMessages.innerHTML = "";
+        }
+
+        // Display the user message optimistically.
+        const userBubble = addMessage("user", question);
+
+        questionInput.value = "";
+
+        sendButton.disabled = true;
+        sendButton.textContent = "Thinking...";
+
+        let assistantBubble = null;
+
+        try {
+            // Create a conversation for the first question.
+            if (isNewConversation) {
+                const createResponse = await fetch(
+                    `${API_BASE}/conversations`,
+                    {
+                        method: "POST",
+                        headers: {
+                            "Content-Type": "application/json",
+                        },
+                        body: JSON.stringify({
+                            first_message: question,
+                        }),
+                    }
+                );
+
+                if (!createResponse.ok) {
+                    let errorMessage = "Failed to create conversation.";
+
+                    try {
+                        const error = await createResponse.json();
+                        errorMessage = error.detail || errorMessage;
+                    } catch {
+                        // Use the default error message.
+                    }
+
+                    throw new Error(errorMessage);
+                }
+
+                const conversation = await createResponse.json();
+
+                currentConversationId = conversation.id;
+
+                saveActiveConversation(currentConversationId);
+
+                await loadConversations();
+            }
+
+            assistantBubble = addMessage(
+                "assistant",
+                "Searching your documents..."
+            );
+
+            // Send the first or follow-up question to the streaming endpoint.
+            const streamResponse = await fetch(
+                `${API_BASE}/conversations/${currentConversationId}/stream`,
+                {
+                    method: "POST",
+                    headers: {
+                        "Content-Type": "application/json",
+                    },
+                    body: isNewConversation
+                        ? null
+                        : JSON.stringify({ question }),
+                }
+            );
+
+            if (!streamResponse.ok) {
+                let errorMessage = "Failed to generate an answer.";
+
+                try {
+                    const error = await streamResponse.json();
+                    errorMessage = error.detail || errorMessage;
+                } catch {
+                    // Use the default error message.
+                }
+
+                throw new Error(errorMessage);
+            }
+
+            assistantBubble.textContent = "";
+
+            await readStream(streamResponse, assistantBubble);
+
+            if (!assistantBubble.textContent.trim()) {
+                assistantBubble.textContent =
+                    "No response was generated. Please try again.";
+            }
+
+        } catch (error) {
+            console.error("Q&A error:", error);
+
+            // Remove optimistic messages because the backend did not
+            // successfully save this question and its answer.
+            removeMessage(userBubble);
+            removeMessage(assistantBubble);
+
+            questionInput.value = question;
+
+            // A failed first question should not leave an empty
+            // conversation in the sidebar.
+            if (isNewConversation && currentConversationId) {
+                try {
+                    const deleteResponse = await fetch(
+                        `${API_BASE}/conversations/${currentConversationId}`,
+                        {
+                            method: "DELETE",
+                        }
+                    );
+
+                    if (deleteResponse.ok || deleteResponse.status === 404) {
+                        currentConversationId = null;
+                        saveActiveConversation(null);
+                    } else {
+                        console.warn(
+                            "Unable to remove failed conversation:",
+                            deleteResponse.status
+                        );
+                    }
+
+                } catch (cleanupError) {
+                    console.error(
+                        "Failed to clean up new conversation:",
+                        cleanupError
+                    );
+                }
+            }
+
+            showError(
+                error.message || "An unexpected error occurred."
+            );
+
+        } finally {
+            sendButton.disabled = false;
+            sendButton.textContent = "Send";
+
+            questionInput.focus();
+
+            // Refresh the sidebar after re-enabling its controls.
+            await loadConversations();
+        }
+    });
+
+
+    // Start a new chat.
+    newChatButton.addEventListener("click", () => {
+        if (sendButton.disabled) {
+            return;
+        }
+
+        currentConversationId = null;
+
+        saveActiveConversation(null);
+
+        showWelcomeMessage();
+
+        questionInput.value = "";
+        questionInput.focus();
+
+        loadConversations();
+    });
+
+
+    // Initialize the page and restore the previously active conversation.
+    async function initializePage() {
+        const savedConversationId = localStorage.getItem(STORAGE_KEY);
+
+        currentConversationId = null;
+
+        showWelcomeMessage();
+
+        await loadConversations();
+
+        if (savedConversationId) {
+            const restored = await loadConversation(savedConversationId);
+
+            if (!restored) {
+                currentConversationId = null;
+                saveActiveConversation(null);
+
+                showWelcomeMessage();
+
+                await loadConversations();
+            }
+        }
+    }
+
+
+    document.addEventListener("DOMContentLoaded", initializePage);
+
+</script>
+
+{% endblock %}

@@ -7,6 +7,8 @@ from app.db.database import get_db
 from app.db.vector_database import VectorDatabase
 from app.repositories.document_repository import DocumentRepository
 from app.repositories.vector_repository import VectorRepository
+from app.services.conversation_manager import ConversationManager
+from app.services.conversation_service import ConversationService
 from app.services.document_service import DocumentService
 from app.services.embedding_service import EmbeddingProvider
 from app.services.file_storage import FileStorage
@@ -69,6 +71,36 @@ def get_document_service(
     return DocumentService(
         repository,
         file_storage,
+        embedding_provider,
+        vector_repository,
+        llm_provider,
+    )
+
+
+def get_conversation_manager(request: Request) -> ConversationManager:
+    return request.app.state.conversation_manager
+
+
+def get_conversation_service(
+    conversation_manager: Annotated[
+        ConversationManager,
+        Depends(get_conversation_manager),
+    ],
+    embedding_provider: Annotated[
+        EmbeddingProvider,
+        Depends(get_embedding_provider),
+    ],
+    vector_repository: Annotated[
+        VectorRepository,
+        Depends(get_vector_repository),
+    ],
+    llm_provider: Annotated[
+        LLMProvider | None,
+        Depends(get_llm_provider),
+    ],
+) -> ConversationService:
+    return ConversationService(
+        conversation_manager,
         embedding_provider,
         vector_repository,
         llm_provider,

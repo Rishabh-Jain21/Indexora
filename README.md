@@ -9,26 +9,36 @@ It uses local embeddings for document vectorization, ChromaDB for vector storage
 ## Features
 
 ### Document Processing
+
 - **PDF Upload:** Upload PDF documents with file validation and configurable size limits.
 - **Text Extraction:** Extract text and page information from PDFs using PyMuPDF.
 - **Document Chunking:** Split extracted text into smaller chunks for efficient retrieval.
 - **Local Embeddings:** Generate vector embeddings using Sentence Transformers.
 - **Vector Storage:** Store and retrieve document embeddings using ChromaDB.
-
+f
 ### Retrieval and Question Answering
+
 - **Semantic Search:** Find relevant document content based on natural-language queries.
 - **AI-powered Q&A:** Generate context-aware answers using Gemini.
-- **Source Citations:** Return source information associated with retrieved document chunks.
+- **Source Citations:** Return source information, including document names and page numbers, associated with retrieved content.
+- **Follow-up Questions:** Maintain conversation context to understand follow-up questions.
+- **Streaming Responses:** Stream generated answers to the web interface as they are produced.
+- **Conversation Management:** Create, view, and delete conversations.
 
 ### Web Interface
+
 - **Dashboard:** View document-related application information.
 - **Document Management:** Upload, list, process, and delete PDF documents.
 - **Interactive Updates:** Use HTMX to update document lists and processing statuses without full page reloads.
-- **Delete Confirmation:** Confirm document deletion before removing associated data.
+- **Interactive Chat:** Ask questions and receive streamed responses.
+- **Conversation Sidebar:** Access recent conversations and switch between them.
+- **Delete Confirmation:** Confirm document and conversation deletion before removing them.
 
 ### Backend and Quality
-- **REST API:** Access document management, semantic search, and question-answering functionality through FastAPI.
-- **Health Monitoring:** Check the health of the database, vector database, embedding provider, and LLM configuration.
+
+- **REST API:** Access document management, semantic search, question-answering, and conversation functionality through FastAPI.
+- **Health Monitoring:** Check the health of application components, including database and provider configuration.
+- **Dependency Injection:** Manage application dependencies and provider instances.
 - **Automated Testing:** Unit and API tests using pytest and HTTPX.
 
 ## Tech Stack
@@ -48,7 +58,7 @@ It uses local embeddings for document vectorization, ChromaDB for vector storage
 | Embedding Model | all-MiniLM-L6-v2 |
 | LLM Provider | Google Gemini |
 | Frontend Templates | Jinja2 |
-| Frontend Interactions | HTMX |
+| Frontend Interactions | HTMX and JavaScript |
 | Styling | Tailwind CSS |
 | Testing | pytest, pytest-asyncio, HTTPX |
 | Code Quality | Ruff |
@@ -84,12 +94,13 @@ The web interface and REST API reuse the same service functions, avoiding duplic
 ### Question Answering Workflow
 
 1. User submits a natural-language question.
-2. The question is converted into an embedding using the local embedding model.
-3. ChromaDB retrieves relevant document chunks using semantic similarity.
-4. Retrieved content is assembled into context.
-5. The context and question are passed to Gemini.
-6. Gemini generates an answer grounded in the retrieved content.
-7. The response includes source information for the retrieved chunks.
+2. For follow-up questions, the application uses conversation history to rewrite the question into a standalone query.
+3. The question is converted into an embedding using the local embedding model.
+4. ChromaDB retrieves relevant document chunks using semantic similarity.
+5. Retrieved content is assembled into context.
+6. The context, question, and relevant conversation history are passed to Gemini.
+7. Gemini generates an answer grounded in the retrieved document content.
+8. The response is streamed to the client along with source information.
 
 ## Getting Started
 
@@ -102,7 +113,7 @@ The web interface and REST API reuse the same service functions, avoiding duplic
 ### 1. Clone the repository
 
 ```bash
-git clone <your-repository-url>
+git clone https://github.com/Rishabh-Jain21/Indexora
 cd indexora
 ```
 
@@ -134,7 +145,7 @@ LOG_LEVEL=INFO
 
 Configure `GEMINI_API_KEY` with your Google Gemini API key to enable AI-powered question answering.
 
-The Gemini integration is optional during application startup. Document upload, processing, and semantic search can work without it. The `/ask` endpoint requires a configured LLM provider.
+The Gemini integration is optional during application startup. Document upload, processing, and semantic search can work without it. AI-powered question answering requires a configured LLM provider.
 
 ### 4. Run the application
 
@@ -168,13 +179,13 @@ http://127.0.0.1:8000/docs
 http://127.0.0.1:8000/redoc
 ```
 
-The web interface provides browser-based document management, while Swagger UI provides interactive access to the REST API.
+The web interface provides browser-based document management and conversational Q&A, while Swagger UI provides interactive access to the REST API.
 
 **Note:** On the first startup, Sentence Transformers may download the embedding model if it is not already available locally.
 
 ## API Endpoints
 
-All document endpoints are available under `/api/v1/documents`.
+The document endpoints are available under `/api/v1/documents`.
 
 | Method | Endpoint | Description |
 |---|---|---|
@@ -185,6 +196,23 @@ All document endpoints are available under `/api/v1/documents`.
 | POST | `/api/v1/documents/search` | Perform semantic search |
 | POST | `/api/v1/documents/ask` | Ask questions using retrieved document context |
 | DELETE | `/api/v1/documents/{document_id}` | Delete a document and its associated data |
+
+### Conversation Endpoints
+
+The conversation endpoints are available under `/api/v1/conversations`.
+
+| Method | Endpoint | Description |
+|---|---|---|
+| GET | `/api/v1/conversations` | List conversations |
+| POST | `/api/v1/conversations` | Create a conversation |
+| GET | `/api/v1/conversations/{conversation_id}` | Retrieve a conversation and its messages |
+| DELETE | `/api/v1/conversations/{conversation_id}` | Delete a conversation |
+| POST | `/api/v1/conversations/{conversation_id}/stream` | Submit a question and stream the response |
+
+### Health Endpoint
+
+| Method | Endpoint | Description |
+|---|---|---|
 | GET | `/health` | Check application component health |
 
 ### Example: Upload a PDF
@@ -255,10 +283,11 @@ The current implementation focuses on a single-user MVP.
 - Scanned PDFs and OCR are not currently supported.
 - Document processing runs synchronously within the request lifecycle.
 - No authentication or multi-user support.
-- No persistent chat history.
+- Conversation history is stored in memory and is lost when the application restarts.
+- The in-memory conversation manager assumes a single application process; multiple workers or application instances are not supported for shared conversation state.
 - Gemini is the currently implemented LLM provider.
 - SQLite is used for relational metadata storage.
-- The web interface currently focuses on core document management functionality.
+- The application is not yet designed for distributed or horizontally scaled deployment.
 
 ## Future Improvements
 
@@ -266,7 +295,7 @@ The current implementation focuses on a single-user MVP.
 - Background document processing using a task queue.
 - OCR support for scanned PDFs.
 - Authentication and multi-user support.
-- Conversation history and follow-up questions.
+- Persistent conversation storage.
 - Additional LLM providers.
 - Improved retrieval strategies and reranking.
 - User-defined document metadata and metadata-based filtering for targeted retrieval.

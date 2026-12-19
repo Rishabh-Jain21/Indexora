@@ -57,11 +57,11 @@
                 </a>
 
                 <a href="/ask" class="block rounded-lg px-4 py-3
-       {% if not disable_nav_highlight|default(false) and request.url.path == '/ask' %}
-           bg-blue-600 text-white
-       {% else %}
-           hover:bg-slate-800
-       {% endif %}">
+                    {% if not disable_nav_highlight|default(false) and request.url.path == '/ask' %}
+                        bg-blue-600 text-white
+                    {% else %}
+                        hover:bg-slate-800
+                    {% endif %}">
                     Ask Indexora
                 </a>
 
